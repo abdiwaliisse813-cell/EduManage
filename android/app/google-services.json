@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "189256656775",
+    "project_id": "edumanage-d8746",
+    "storage_bucket": "edumanage-d8746.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:189256656775:android:75d0a45104127242bc5522",
+        "android_client_info": {
+          "package_name": "com.example.flutter_application_11"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDhCwASexK--zLrMYcAXWFK9PSY-kagS4k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

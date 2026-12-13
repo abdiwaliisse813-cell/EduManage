@@ -1,7 +1,6 @@
-import 'dart:convert';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/records.dart';
 
@@ -13,7 +12,8 @@ class EduRepository extends ChangeNotifier {
     required this._results,
   });
 
-  static const _storageKey = 'edumanage.records.v1';
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
+
   final List<Student> _students;
   final List<Teacher> _teachers;
   final List<AttendanceRecord> _attendance;
@@ -32,101 +32,177 @@ class EduRepository extends ChangeNotifier {
   }
 
   Future<void> saveStudent(Student student) async {
+    await _db.collection('students').doc(student.id).set(
+      Map<String, dynamic>.from(student.toJson()),
+    );
+
     final index = _students.indexWhere((item) => item.id == student.id);
     if (index == -1) {
       _students.insert(0, student);
     } else {
       _students[index] = student;
     }
-    await _save();
+    notifyListeners();
   }
 
   Future<void> deleteStudent(String id) async {
+    final attendanceDocs = await _db
+        .collection('attendance')
+        .where('studentId', isEqualTo: id)
+        .get();
+
+    final resultDocs = await _db
+        .collection('results')
+        .where('studentId', isEqualTo: id)
+        .get();
+
+    final batch = _db.batch();
+
+    batch.delete(_db.collection('students').doc(id));
+
+    for (final doc in attendanceDocs.docs) {
+      batch.delete(doc.reference);
+    }
+
+    for (final doc in resultDocs.docs) {
+      batch.delete(doc.reference);
+    }
+
+    await batch.commit();
+
     _students.removeWhere((item) => item.id == id);
     _attendance.removeWhere((item) => item.studentId == id);
     _results.removeWhere((item) => item.studentId == id);
-    await _save();
+
+    notifyListeners();
   }
 
   Future<void> saveTeacher(Teacher teacher) async {
+    await _db.collection('teachers').doc(teacher.id).set(
+      Map<String, dynamic>.from(teacher.toJson()),
+    );
+
     final index = _teachers.indexWhere((item) => item.id == teacher.id);
     if (index == -1) {
       _teachers.insert(0, teacher);
     } else {
       _teachers[index] = teacher;
     }
-    await _save();
+    notifyListeners();
   }
 
   Future<void> deleteTeacher(String id) async {
+    await _db.collection('teachers').doc(id).delete();
     _teachers.removeWhere((item) => item.id == id);
-    await _save();
+    notifyListeners();
   }
 
   Future<void> saveAttendance(AttendanceRecord record) async {
+    await _db.collection('attendance').doc(record.id).set(
+      Map<String, dynamic>.from(record.toJson()),
+    );
+
+    _attendance.removeWhere((item) => item.id == record.id);
     _attendance.insert(0, record);
-    await _save();
+    notifyListeners();
   }
 
   Future<void> deleteAttendance(String id) async {
+    await _db.collection('attendance').doc(id).delete();
     _attendance.removeWhere((item) => item.id == id);
-    await _save();
+    notifyListeners();
   }
 
   Future<void> saveResult(ResultRecord record) async {
+    await _db.collection('results').doc(record.id).set(
+      Map<String, dynamic>.from(record.toJson()),
+    );
+
+    _results.removeWhere((item) => item.id == record.id);
     _results.insert(0, record);
-    await _save();
+    notifyListeners();
   }
 
   Future<void> deleteResult(String id) async {
+    await _db.collection('results').doc(id).delete();
     _results.removeWhere((item) => item.id == id);
-    await _save();
-  }
-
-  Future<void> _save() async {
-    final preferences = await SharedPreferences.getInstance();
-    final saved = await preferences.setString(
-      _storageKey,
-      jsonEncode({
-        'students': _students.map((item) => item.toJson()).toList(),
-        'teachers': _teachers.map((item) => item.toJson()).toList(),
-        'attendance': _attendance.map((item) => item.toJson()).toList(),
-        'results': _results.map((item) => item.toJson()).toList(),
-      }),
-    );
-    if (!saved) throw StateError('EduManage data could not be saved.');
     notifyListeners();
   }
 
   static Future<EduRepository> load() async {
-    final preferences = await SharedPreferences.getInstance();
-    final stored = preferences.getString(_storageKey);
-    if (stored == null) {
-      final repository = EduRepository._(
-        students: _sampleStudents.toList(),
-        teachers: _sampleTeachers.toList(),
-        attendance: _sampleAttendance.toList(),
-        results: _sampleResults.toList(),
-      );
-      await repository._save();
-      return repository;
+    final db = FirebaseFirestore.instance;
+
+    var studentsSnapshot = await db.collection('students').get();
+    var teachersSnapshot = await db.collection('teachers').get();
+    var attendanceSnapshot = await db.collection('attendance').get();
+    var resultsSnapshot = await db.collection('results').get();
+
+    final databaseIsEmpty =
+        studentsSnapshot.docs.isEmpty &&
+        teachersSnapshot.docs.isEmpty &&
+        attendanceSnapshot.docs.isEmpty &&
+        resultsSnapshot.docs.isEmpty;
+
+    if (databaseIsEmpty) {
+      final batch = db.batch();
+
+      for (final item in _sampleStudents) {
+        batch.set(
+          db.collection('students').doc(item.id),
+          Map<String, dynamic>.from(item.toJson()),
+        );
+      }
+
+      for (final item in _sampleTeachers) {
+        batch.set(
+          db.collection('teachers').doc(item.id),
+          Map<String, dynamic>.from(item.toJson()),
+        );
+      }
+
+      for (final item in _sampleAttendance) {
+        batch.set(
+          db.collection('attendance').doc(item.id),
+          Map<String, dynamic>.from(item.toJson()),
+        );
+      }
+
+      for (final item in _sampleResults) {
+        batch.set(
+          db.collection('results').doc(item.id),
+          Map<String, dynamic>.from(item.toJson()),
+        );
+      }
+
+      await batch.commit();
+
+      studentsSnapshot = await db.collection('students').get();
+      teachersSnapshot = await db.collection('teachers').get();
+      attendanceSnapshot = await db.collection('attendance').get();
+      resultsSnapshot = await db.collection('results').get();
     }
-    final data = jsonDecode(stored) as Map<String, dynamic>;
+
     return EduRepository._(
-      students: (data['students'] as List<dynamic>)
-          .map((item) => Student.fromJson(item as Map<String, dynamic>))
-          .toList(),
-      teachers: (data['teachers'] as List<dynamic>)
-          .map((item) => Teacher.fromJson(item as Map<String, dynamic>))
-          .toList(),
-      attendance: (data['attendance'] as List<dynamic>)
-          .map(
-            (item) => AttendanceRecord.fromJson(item as Map<String, dynamic>),
-          )
-          .toList(),
-      results: (data['results'] as List<dynamic>)
-          .map((item) => ResultRecord.fromJson(item as Map<String, dynamic>))
-          .toList(),
+      students: studentsSnapshot.docs.map((doc) {
+        final data = Map<String, dynamic>.from(doc.data());
+        data['id'] = doc.id;
+        return Student.fromJson(data);
+      }).toList(),
+      teachers: teachersSnapshot.docs.map((doc) {
+        final data = Map<String, dynamic>.from(doc.data());
+        data['id'] = doc.id;
+        return Teacher.fromJson(data);
+      }).toList(),
+      attendance: attendanceSnapshot.docs.map((doc) {
+        final data = Map<String, dynamic>.from(doc.data());
+        data['id'] = doc.id;
+        return AttendanceRecord.fromJson(data);
+      }).toList(),
+      results: resultsSnapshot.docs.map((doc) {
+        final data = Map<String, dynamic>.from(doc.data());
+        data['id'] = doc.id;
+        return ResultRecord.fromJson(data);
+      }).toList(),
     );
   }
 

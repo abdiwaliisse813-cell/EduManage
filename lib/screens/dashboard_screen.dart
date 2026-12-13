@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/records.dart';
 import '../services/edu_repository.dart';
@@ -145,10 +146,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _select(int index) => setState(() => _selectedIndex = index);
 
-  void _signOut() {
+  Future<void> _signOut() async {
+    await FirebaseAuth.instance.signOut();
+    if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(
-        builder: (_) => LoginScreen(repository: widget.repository),
+        builder: (_) => const LoginScreen(),
       ),
       (route) => false,
     );
@@ -371,7 +374,7 @@ class _TopBar extends StatelessWidget {
             const Spacer(),
             if (wide)
               const Text(
-                'Academic year 2025 – 2026',
+                'Academic year 2025 â€“ 2026',
                 style: TextStyle(color: Color(0xFF718096), fontSize: 13),
               ),
             const SizedBox(width: 10),
@@ -447,7 +450,7 @@ class _OverviewPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    'Here’s what’s happening across your campus today.',
+                    'Hereâ€™s whatâ€™s happening across your campus today.',
                     style: TextStyle(color: Color(0xFF718096)),
                   ),
                 ],
@@ -897,7 +900,7 @@ class _AboutPage extends StatelessWidget {
                   const Divider(),
                   const SizedBox(height: 8),
                   const Text(
-                    'Built with Flutter and Dart  •  EduManage demo edition',
+                    'Built with Flutter and Dart  â€¢  EduManage demo edition',
                     style: TextStyle(color: Color(0xFF718096), fontSize: 12),
                   ),
                 ],
@@ -927,3 +930,5 @@ class _FeatureLine extends StatelessWidget {
         ),
       );
 }
+
+

@@ -1,22 +1,27 @@
-import 'package:flutter/material.dart';
 
+import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+
+import 'firebase_options.dart';
 import 'screens/login_screen.dart';
-import 'services/edu_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final repository = await EduRepository.load();
-  runApp(EduManageApp(repository: repository));
+
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  runApp(const EduManageApp());
 }
 
 class EduManageApp extends StatelessWidget {
-  const EduManageApp({required this.repository, super.key});
-
-  final EduRepository repository;
+  const EduManageApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     const blue = Color(0xFF2457D6);
+
     return MaterialApp(
       title: 'EduManage',
       debugShowCheckedModeBanner: false,
@@ -39,8 +44,10 @@ class EduManageApp extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
           ),
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 14,
+          ),
         ),
         cardTheme: CardThemeData(
           color: Colors.white,
@@ -51,7 +58,7 @@ class EduManageApp extends StatelessWidget {
           ),
         ),
       ),
-      home: LoginScreen(repository: repository),
+      home: const LoginScreen(),
     );
   }
 }

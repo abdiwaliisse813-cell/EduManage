@@ -1,12 +1,11 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../services/edu_repository.dart';
 import 'dashboard_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({required this.repository, super.key});
-
-  final EduRepository repository;
+  const LoginScreen({super.key});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -14,10 +13,11 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _emailController =
-      TextEditingController(text: 'admin@edumanage.edu');
-  final _passwordController = TextEditingController(text: 'admin123');
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+
   bool _obscurePassword = true;
+  bool _isLoading = false;
   String? _error;
 
   @override
@@ -27,25 +27,63 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _signIn() {
+  Future<void> _signIn() async {
     if (!_formKey.currentState!.validate()) return;
-    final validLogin = _emailController.text.trim().toLowerCase() ==
-            'admin@edumanage.edu' &&
-        _passwordController.text == 'admin123';
-    if (!validLogin) {
-      setState(() => _error = 'Email or password is incorrect.');
-      return;
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+      );
+
+      final repository = await EduRepository.load();
+
+      if (!mounted) return;
+
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => DashboardScreen(repository: repository),
+        ),
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _error = switch (e.code) {
+          'user-not-found' => 'No administrator account found.',
+          'wrong-password' => 'Incorrect password.',
+          'invalid-credential' => 'Email or password is incorrect.',
+          'invalid-email' => 'Invalid email address.',
+          'too-many-requests' => 'Too many attempts. Try again later.',
+          _ => 'Login failed. Please try again.',
+        };
+      });
+    } catch (e) {
+      try {
+        await FirebaseAuth.instance.signOut();
+      } catch (_) {}
+
+      if (!mounted) return;
+
+      setState(() {
+        _error = 'Unable to load EduManage data. Please try again.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => DashboardScreen(repository: widget.repository),
-      ),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
+
     return Scaffold(
       body: Row(
         children: [
@@ -62,8 +100,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.school_rounded,
-                            color: Color(0xFFBDD0FF), size: 52),
+                        const Icon(
+                          Icons.school_rounded,
+                          color: Color(0xFFBDD0FF),
+                          size: 52,
+                        ),
                         const SizedBox(height: 28),
                         Text(
                           'A clearer view of\nstudent success.',
@@ -131,8 +172,10 @@ class _LoginScreenState extends State<LoginScreen> {
                           style: TextStyle(color: Color(0xFF718096)),
                         ),
                         const SizedBox(height: 32),
-                        const Text('Work email',
-                            style: TextStyle(fontWeight: FontWeight.w600)),
+                        const Text(
+                          'Work email',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
                         const SizedBox(height: 8),
                         TextFormField(
                           controller: _emailController,
@@ -152,8 +195,10 @@ class _LoginScreenState extends State<LoginScreen> {
                           },
                         ),
                         const SizedBox(height: 20),
-                        const Text('Password',
-                            style: TextStyle(fontWeight: FontWeight.w600)),
+                        const Text(
+                          'Password',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
                         const SizedBox(height: 8),
                         TextFormField(
                           controller: _passwordController,
@@ -163,45 +208,43 @@ class _LoginScreenState extends State<LoginScreen> {
                             prefixIcon: const Icon(Icons.lock_outline),
                             suffixIcon: IconButton(
                               onPressed: () => setState(
-                                  () => _obscurePassword = !_obscurePassword),
-                              icon: Icon(_obscurePassword
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined),
+                                () => _obscurePassword = !_obscurePassword,
+                              ),
+                              icon: Icon(
+                                _obscurePassword
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                              ),
                             ),
                           ),
-                          validator: (value) => (value ?? '').isEmpty
-                              ? 'Enter your password.'
-                              : null,
+                          validator: (value) =>
+                              (value ?? '').isEmpty
+                                  ? 'Enter your password.'
+                                  : null,
                           onFieldSubmitted: (_) => _signIn(),
                         ),
                         if (_error != null) ...[
                           const SizedBox(height: 14),
-                          Text(_error!,
-                              style: const TextStyle(color: Colors.red)),
+                          Text(
+                            _error!,
+                            style: const TextStyle(color: Colors.red),
+                          ),
                         ],
                         const SizedBox(height: 26),
                         SizedBox(
                           height: 50,
                           child: FilledButton(
-                            onPressed: _signIn,
-                            child: const Text('Sign in'),
-                          ),
-                        ),
-                        const SizedBox(height: 22),
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEFF4FF),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Text(
-                            'Demo access  •  admin@edumanage.edu  /  admin123',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Color(0xFF385899),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
+                            onPressed: _isLoading ? null : _signIn,
+                            child: _isLoading
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text('Sign in'),
                           ),
                         ),
                       ],
@@ -224,7 +267,9 @@ class _Brand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = dark ? Colors.white : const Color(0xFF17233C);
+    final foreground =
+        dark ? Colors.white : const Color(0xFF17233C);
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -232,10 +277,15 @@ class _Brand extends StatelessWidget {
           width: 42,
           height: 42,
           decoration: BoxDecoration(
-            color: dark ? const Color(0xFF3769D5) : const Color(0xFFE9EFFF),
+            color: dark
+                ? const Color(0xFF3769D5)
+                : const Color(0xFFE9EFFF),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: const Icon(Icons.school_rounded, color: Color(0xFF2457D6)),
+          child: const Icon(
+            Icons.school_rounded,
+            color: Color(0xFF2457D6),
+          ),
         ),
         const SizedBox(width: 12),
         Text(
